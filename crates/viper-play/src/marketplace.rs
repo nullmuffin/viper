@@ -1381,7 +1381,7 @@ fn submit_suggestion(action: IpcAction, dev_token: Option<String>) -> Result<Str
         ui_path,
         thumbnail_path,
         updates_mod_id,
-    } else {
+    } = action else {
         return Err("expected a mod submission".into());
     };
     let dll = PathBuf::from(dll_path.trim());

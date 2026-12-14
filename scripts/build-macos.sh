@@ -3,6 +3,8 @@
 set -eu
 cd "$(dirname "$0")/.."
 root=$(pwd -P)
+# Keep host proc-macro dylibs intact for the macOS 27 dynamic loader.
+export CARGO_PROFILE_RELEASE_BUILD_OVERRIDE_STRIP=none
 export MACOSX_DEPLOYMENT_TARGET=15.0
 export CARGO_TARGET_DIR="$root/target/macos"
 version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
