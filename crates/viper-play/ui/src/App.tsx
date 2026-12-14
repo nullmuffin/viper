@@ -4648,6 +4648,7 @@ export default function App() {
         {/* KEY BINDINGS TAB */}
         {tab === "keybinds" && (
           <KeyBindings
+            winmac={mac}
             installedMods={state.installedMods.filter((m) => !m.native)}
             onSetKeybind={handleSetKeybind}
             onResetKeybind={handleResetKeybind}
