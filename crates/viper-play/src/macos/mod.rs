@@ -16,6 +16,7 @@ const HELP: &str = "VIper for macOS (Apple Silicon)
   viper [GAME.exe|FOLDER] [--runtime WINMAC] [--offline] [--no-mods] [-- TITLE_ARGS...]
   viper patch [GAME.exe|FOLDER]
   viper mods | store ... [--dir GAME_FOLDER]
+  viper --self-test-ui [seconds]   render the bundled launcher without starting WinMac
 
 WINMAC is a configured WinMac folder, WinMac.app or repro-native.sh.
 VIPER_WINMAC and WINMAC_GAME_EXE provide command-line defaults.
@@ -348,7 +349,16 @@ pub(super) fn entry() -> Option<i32> {
         return Some(1);
     }
     match args.first().and_then(|a| a.to_str()) {
-        Some("--license" | "--self-test" | "--self-test-ui") => return None,
+        Some("--license" | "--self-test") => return None,
+        Some(crate::SELF_TEST_UI_ARG) => {
+            // Use the actual app host and page, without starting the desktop backend.
+            let err = match env::current_exe() {
+                Ok(exe) => Command::new(exe.with_file_name("VIperLauncher")).args(&args).exec(),
+                Err(e) => e,
+            };
+            eprintln!("self-test-ui requires the packaged VIper.app: {err}");
+            return Some(1);
+        }
         Some("-h" | "--help") => {
             println!("{HELP}\n{}", viper_patch::cli::HELP.lines().take(7).collect::<Vec<_>>().join("\n"));
             return Some(0);

@@ -12,6 +12,8 @@ final class Launcher: NSObject, NSApplicationDelegate, WKScriptMessageHandler, W
     private let writer = DispatchQueue(label: "community.viper.input")
     private var quitting = false
     private var loaded = false
+    private var ready = false
+    private let checkingPage = CommandLine.arguments.dropFirst().first == "--self-test-ui"
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         let menu = NSMenu()
@@ -31,6 +33,7 @@ final class Launcher: NSObject, NSApplicationDelegate, WKScriptMessageHandler, W
         NSApp.mainMenu = menu
 
         let config = WKWebViewConfiguration()
+        if checkingPage { config.websiteDataStore = .nonPersistent() }
         config.userContentController.add(self, name: "viper")
         config.userContentController.addUserScript(WKUserScript(source: """
             window.ipc = { postMessage: body => window.webkit.messageHandlers.viper.postMessage(body) };
@@ -46,11 +49,26 @@ final class Launcher: NSObject, NSApplicationDelegate, WKScriptMessageHandler, W
         window.minSize = NSSize(width: 880, height: 580)
         window.contentView = web
         window.center()
-        window.setFrameAutosaveName("VIper")
-        window.makeKeyAndOrderFront(nil)
-        NSApp.activate(ignoringOtherApps: true)
+        if checkingPage {
+            window.setFrameOrigin(NSPoint(x: -32000, y: -32000))
+            window.orderFront(nil)
+        } else {
+            window.setFrameAutosaveName("VIper")
+            window.makeKeyAndOrderFront(nil)
+            NSApp.activate(ignoringOtherApps: true)
+        }
+        let seconds = checkingPage ? CommandLine.arguments.dropFirst(2).first.flatMap(Int.init) ?? 15 : 15
+        DispatchQueue.main.asyncAfter(deadline: .now() + .seconds(max(1, min(seconds, 300)))) {
+            if !self.ready && !self.quitting {
+                self.fail("The VIper page did not finish loading. Rebuild or replace VIper.app.")
+            }
+        }
         do {
             let html = try String(contentsOf: Bundle.main.resourceURL!.appendingPathComponent("index.html"), encoding: .utf8)
+            if checkingPage {
+                web.loadHTMLString(html, baseURL: nil)
+                return
+            }
             backend.executableURL = Bundle.main.executableURL!.deletingLastPathComponent().appendingPathComponent("viper")
             backend.arguments = ["--desktop"]
             var env = ProcessInfo.processInfo.environment
@@ -72,6 +90,12 @@ final class Launcher: NSObject, NSApplicationDelegate, WKScriptMessageHandler, W
     }
 
     private func fail(_ reason: String) {
+        if checkingPage {
+            FileHandle.standardError.write(Data("self-test-ui failed: \(reason)\n".utf8))
+            exit(1)
+        }
+        guard !quitting else { return }
+        quitting = true
         let alert = NSAlert()
         alert.messageText = reason
         alert.runModal()
@@ -115,6 +139,15 @@ final class Launcher: NSObject, NSApplicationDelegate, WKScriptMessageHandler, W
         guard message.frameInfo.isMainFrame, let body = message.body as? String,
               var request = try? JSONSerialization.jsonObject(with: Data(body.utf8)) as? [String: Any],
               let kind = request["type"] as? String else { return }
+        if kind == "ready" {
+            ready = true
+            if checkingPage {
+                let version = Bundle.main.object(forInfoDictionaryKey: "VIperVersion") as? String ?? ""
+                print("viper self-test-ui ok \(version) (WKWebView)")
+                exit(0)
+            }
+        }
+        if checkingPage { return }
         switch kind {
         case "close": NSApp.terminate(nil); return
         case "copy_text":
@@ -207,5 +240,5 @@ final class Launcher: NSObject, NSApplicationDelegate, WKScriptMessageHandler, W
 let app = NSApplication.shared
 let launcher = Launcher()
 app.delegate = launcher
-app.setActivationPolicy(.regular)
+app.setActivationPolicy(CommandLine.arguments.dropFirst().first == "--self-test-ui" ? .accessory : .regular)
 app.run()

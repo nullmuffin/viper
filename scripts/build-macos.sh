@@ -34,7 +34,7 @@ cp "$stage/ui/index.html" "$res/"
 cp LICENSE "$res/LICENSE.txt"
 cp crates/viper/menu/DejaVu-LICENSE "$res/DejaVu-LICENSE.txt"
 cp docs/macos.md "$res/"
-sed "s/VERSION/${version%%-*}/g" packaging/macos/Info.plist > "$app/Contents/Info.plist"
+sed -e "s/VERSION/${version%%-*}/g" -e "s/FULL_RELEASE/$version/" packaging/macos/Info.plist > "$app/Contents/Info.plist"
 icons="$stage/VIper.iconset"
 mkdir "$icons"
 for n in 16 32 128 256 512; do
